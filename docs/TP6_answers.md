@@ -1,10 +1,10 @@
-# Lab sheet 6: Answers        
+# Lab sheet 6: Answers
  *What is in the image, who built it, what runs, and how fast you deliver*
 
 
 
 ### Team Members:
-- **Benrahmoune Israa** 
+- **Benrahmoune Israa**
 - **Boucherit Meriem**
 - **Houdaci Lina Yacemine**
 - **Mechraoui Aya**
@@ -15,7 +15,7 @@
 
 ### Exercise 01:
 
-- **(a)** The three numbers are:
+- **(a)** The three numbers (from `sbom.spdx.json`, the SBOM of the image built from commit `1114f792b4b30b9774ff514e1e7e4ba51bd6a1e5`) are:
   - Packages found by syft in the SBOM (`jq '.packages | length'`): **126** (syft itself reports **125 packages**; the SPDX file adds one more entry for the image itself)
   - Packages by type (`syft scan ... | uniq -c`): **87 deb**, **25 python**, **13 binary**
   - Packages declared in `requirements.txt`: **7**
@@ -37,20 +37,20 @@
 
 ### Exercise 02:
 
-- **(a)** Numbers found by Grype (`--only-fixed`, 84 fixed vulnerabilities, 172 not-fixed ones ignored):
+- **(a)** Numbers found by Grype on the same image (`--only-fixed`: 84 matches have a fix, 172 not-fixed ones are ignored). The severity counts below cover **all 256 matches**, fixed and not fixed:
 
   | Scanner | Critical | High |
   |---|---|---|
-  | Grype (`--only-fixed`) | **0** | **88** |
+  | Grype (all matches) | **0** | **88** |
   | Trivy (lab sheet 3) | **0** | **1** (CVE-2026-85091 in `zlib1g`) |
 
   The total by severity is: 0 critical, 88 high, 95 medium, 18 low and 55 negligible.
 
-  The command with `--fail-on high` returned **`exit=2`** with the message *"discovered vulnerabilities at or above the severity threshold"*: the gate **fails** the pipeline, because there are findings of severity high that already have a fix.
+  The command with `--fail-on high` returned **`exit=2`** with the message *"discovered vulnerabilities at or above the severity threshold"*: the gate **fails** the pipeline, because there are findings of severity high or above that already have a fix.
 
   The difference is big (1 high for Trivy against 88 for Grype). Part of it is explained in (b): Grype counts **one line per package and per CVE** (the same OpenSSL CVE appears three times, for `openssl`, `libssl3t64` and `openssl-provider-legacy`), and the lab sheet 3 scan was done on an **older build and an older database**, before new advisories were published.
 
-  Almost all the high findings are in the **Debian packages** `openssl`, `libssl3t64`, `openssl-provider-legacy`, `libc6` and `libc-bin` (fixed in `3.5.10-1~deb13u1` and `2.41-12+deb13u6`), so they can be fixed by **updating the base image**.
+  The high findings that have a fix are mainly in the **Debian packages** `openssl`, `libssl3t64`, `openssl-provider-legacy`, `libc6` and `libc-bin` (fixed in `3.5.10-1~deb13u1` and `2.41-12+deb13u6`), so they can be fixed by **updating the base image**.
 
 
 - **(b)** Two scanners can disagree about the same image because they use **different vulnerability databases** (Debian security feed, GitHub advisories, NVD, ...) and **different matching rules** between a package and an advisory. For example, Grype reports the Python interpreter as an `UnknownPackage` and `pip` through GitHub advisories (`GHSA-...`), which another scanner may match differently. They can also assign a **different severity** to the same CVE.
@@ -63,18 +63,43 @@
 
 ### Exercise 03:
 
-- **(a)** The verification **succeeded** (`exit=0`). The output proves that the image `ghcr.io/meriem-boucherit/devops-project:1114f792b4b30b9774ff514e1e7e4ba51bd6a1e5`:
-  - has the **digest** `sha256:87a84463a01218931ffe49b73dfc7d45b5e3d67064be2603bfda5e8e1d8d5455`,
+- **(a)** We verified the image that is deployed (`origin/deploy:k8s/deployment.yaml`):
+
+  ```text
+  $ gh attestation verify oci://ghcr.io/meriem-boucherit/devops-project@sha256:a29bf1851fcbdf5a495cb577bf38d4dfbddec49ff0aea7a9e052ba58ba0234b0 --repo Meriem-Boucherit/devops-project
+  Loaded digest sha256:a29bf1851fcbdf5a495cb577bf38d4dfbddec49ff0aea7a9e052ba58ba0234b0 for oci://ghcr.io/meriem-boucherit/devops-project@sha256:a29bf1851fcbdf5a495cb577bf38d4dfbddec49ff0aea7a9e052ba58ba0234b0
+  Loaded 1 attestation from GitHub API
+
+  The following policy criteria will be enforced:
+  - Predicate type must match:................ https://slsa.dev/provenance/v1
+  - Source Repository Owner URI must match:... https://github.com/Meriem-Boucherit
+  - Source Repository URI must match:......... https://github.com/Meriem-Boucherit/devops-project
+  - Subject Alternative Name must match regex: (?i)^https://github\.com/Meriem-Boucherit/devops-project/
+  - OIDC Issuer must match:................... https://token.actions.githubusercontent.com
+
+  ✓ Verification succeeded!
+
+  The following 1 attestation matched the policy criteria
+
+  - Attestation #1
+    - Build repo:..... Meriem-Boucherit/devops-project
+    - Build workflow:. .github/workflows/ci.yml@refs/heads/main
+    - Signer repo:.... Meriem-Boucherit/devops-project
+    - Signer workflow: .github/workflows/ci.yml@refs/heads/main
+  ```
+
+  The verification **succeeded**. The output proves that this image:
+  - has the **digest** `sha256:a29bf1851fcbdf5a495cb577bf38d4dfbddec49ff0aea7a9e052ba58ba0234b0`,
   - has an attestation of type **SLSA provenance** (`https://slsa.dev/provenance/v1`),
   - was built from the **repository** `Meriem-Boucherit/devops-project` (owner `Meriem-Boucherit`),
-  - was built by the **workflow** `.github/workflows/ci.yml` on **`refs/heads/main`**, and the image tag is the **commit** `1114f792b4b30b9774ff514e1e7e4ba51bd6a1e5` of `main`,
+  - was built by the **workflow** `.github/workflows/ci.yml` on **`refs/heads/main`**, from the **commit** `030cd5e432886062728d05d155b74a9d9896478a`,
   - was signed by that same repository and workflow (**signer = builder**),
   - has an identity token issued by the **OIDC issuer** `https://token.actions.githubusercontent.com`, which means that it was built by **GitHub Actions** and not on someone's laptop.
 
   The second command (`nginx:latest`) **fails** (`HTTP 404: Not Found`, `exit=1`), because no attestation from our repository exists for that image.
 
 
-- **(b)** The attestation does **not** prove that the image is **safe**. It tells us **where the image comes from and how it was built**, but not that the code or its dependencies are free of bugs or vulnerabilities (Grype found 88 high findings in this very image).
+- **(b)** The attestation does **not** prove that the image is **safe**. It tells us **where the image comes from and how it was built**, but not that the code or its dependencies are free of bugs or vulnerabilities (for example, Grype found 88 high findings in the `1114f792` build of our own pipeline).
 
 
 - **(c)** Nobody had to store a signing key because the signature uses **short-lived identity**, not a stored secret:
@@ -88,13 +113,19 @@
 
 ### Exercise 04:
 
-- **(a)** A tag such as `:<sha>` is only a **name**, and a name can be **moved**: anyone who can push to the registry (or a compromised pipeline) can make the same tag point to **another image**. A **digest** is the **hash of the content** of the image: if the content changes, the digest changes. So **nobody can change what the digest points to**, and what we deploy is **exactly** the image that was attested (`sha256:87a84463...d8d5455`).
+- **(a)** A tag such as `:<sha>` is only a **name**, and a name can be **moved**: anyone who can push to the registry (or a compromised pipeline) can make the same tag point to **another image**. A **digest** is the **hash of the content** of the image: if the content changes, the digest changes. So **nobody can change what the digest points to**, and what we deploy is **exactly** the image that was attested (`sha256:a29bf185...a0234b0`).
 
 
-- **(b)** To keep the manifest readable for a person, we add a **comment** at the end of the line with the human information, here the **commit** of `main` that produced the image:
+- **(b)** The line currently deployed in `k8s/deployment.yaml` on the `deploy` branch is:
 
   ```yaml
-  image: ghcr.io/meriem-boucherit/devops-project@sha256:87a84463a01218931ffe49b73dfc7d45b5e3d67064be2603bfda5e8e1d8d5455 # 1114f792b4b30b9774ff514e1e7e4ba51bd6a1e5
+  image: ghcr.io/meriem-boucherit/devops-project@sha256:a29bf1851fcbdf5a495cb577bf38d4dfbddec49ff0aea7a9e052ba58ba0234b0
+  ```
+
+  To keep the manifest readable for a person, we can add a **comment** at the end of the line with the human information, here the **commit** of `main` that produced the image:
+
+  ```yaml
+  image: ghcr.io/meriem-boucherit/devops-project@sha256:a29bf1851fcbdf5a495cb577bf38d4dfbddec49ff0aea7a9e052ba58ba0234b0 # 030cd5e432886062728d05d155b74a9d9896478a
   ```
 
   The commit message `deploy: pin the attested image by digest` and the `/version` endpoint also help to know which version is running.
